@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>双轨攒钱小程序 v4 · 待入账与决策助手版</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg: #f3f6f8;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 5.5rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+      box-shadow: 0 6px 24px rgba(15, 23, 42, 0.04);
+    }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 1.5rem;
+      transform: translateX(-50%) translateY(0.8rem);
+      background: rgba(15, 23, 42, 0.95);
+      color: #ffffff;
+      padding: 0.625rem 1.125rem;
+      border-radius: 9999px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 60;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="max-w-5xl mx-auto px-3 sm:px-5 pt-4 sm:pt-6">
+    <!-- 顶部栏 -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">双轨攒钱小程序 v4</h1>
+          <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+            存量流量严隔离
+          </span>
+          <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+            决策助手 + 待入账
+          </span>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+          历史存量不进当月可花 · 信用卡双账期独立追踪 · 全离线本地存储
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" id="btnExport" class="px-3 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-white border border-slate-200 hover:bg-slate-50">
+          导出 JSON
+        </button>
+        <button type="button" id="btnImport" class="px-3 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-white border border-slate-200 hover:bg-slate-50">
+          导入 JSON
+        </button>
+        <button type="button" id="btnReset" class="px-3 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">
+          重置默认
+        </button>
+        <input type="file" id="fileInput" accept=".json" class="hidden" />
+      </div>
+    </header>
+
+    <!-- 存量与还款对账条 -->
+    <div id="reconcileBanner" class="mb-4 px-4 py-3 rounded-2xl border text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"></div>
+
+    <!-- 四标签主导航 -->
+    <nav class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-slate-200/80 p-1 rounded-2xl mb-4" role="tablist">
+      <button type="button" data-tab="flow" class="tab-btn py-2.5 px-3 rounded-xl text-sm font-bold bg-white text-slate-900 shadow-sm">
+        当月攒钱
+      </button>
+      <button type="button" data-tab="decision" class="tab-btn py-2.5 px-3 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900">
+        决策助手
+      </button>
+      <button type="button" data-tab="assets" class="tab-btn py-2.5 px-3 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900">
+        存量与待入账
+      </button>
+      <button type="button" data-tab="logs" class="tab-btn py-2.5 px-3 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900">
+        流水与回滚
+      </button>
+    </nav>
+
+    <!-- ==================== 标签页 1：当月攒钱 ==================== -->
+    <section id="tab-flow" class="space-y-4">
+      <!-- 核心纯流量结余卡片 -->
+      <div id="flowHero" class="card p-5 sm:p-6 border-emerald-200 bg-gradient-to-b from-white to-emerald-50/70">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <div class="text-xs font-bold text-slate-500">
+              本月纯攒钱（不含固定存款 ¥7,500 与巴厘岛备用金 ¥2,000）
+            </div>
+            <div id="heroSavings" class="text-3xl sm:text-4xl font-black text-emerald-600 mt-1">¥5,470.58</div>
+            <div id="heroGap" class="text-sm font-bold text-emerald-700 mt-1">距 ¥2,500 强制储蓄：超额 +¥2,970.58</div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-left">
+            <div class="p-3 rounded-xl bg-white/90 border border-slate-200/80">
+              <div class="text-[11px] text-slate-500 font-semibold">参考月收入</div>
+              <div id="kpiIncome" class="text-base font-extrabold mt-0.5">¥8,449.00</div>
+            </div>
+            <div class="p-3 rounded-xl bg-white/90 border border-slate-200/80">
+              <div class="text-[11px] text-slate-500 font-semibold">固定房租</div>
+              <div id="kpiRent" class="text-base font-extrabold mt-0.5">¥2,600.00</div>
+            </div>
+            <div class="p-3 rounded-xl bg-white/90 border border-slate-200/80">
+              <div class="text-[11px] text-slate-500 font-semibold">1月分期</div>
+              <div id="kpiInstallment" class="text-base font-extrabold mt-0.5">¥378.42</div>
+            </div>
+            <div class="p-3 rounded-xl bg-white/90 border border-slate-200/80">
+              <div class="text-[11px] text-slate-500 font-semibold">本月新消费</div>
+              <div id="kpiSpend" class="text-base font-extrabold mt-0.5">¥0.00</div>
+            </div>
+          </div>
+        </div>
+        <div id="heroFormula" class="mt-3 pt-3 border-t border-slate-200/70 text-xs text-slate-500 font-medium"></div>
+      </div>
+
+      <!-- 信用卡双账期 -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- 上一账期 -->
+        <div class="card p-4 sm:p-5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                上一账期 · 历史待还
+              </span>
+              <h2 id="prevCycleTitle" class="text-base font-extrabold mt-1.5">11.22-12.22（01-10 到期）</h2>
+            </div>
+            <div class="text-right">
+              <div class="text-[11px] text-slate-500">已还累计</div>
+              <div id="prevCyclePaid" class="text-sm font-bold text-emerald-600">¥0.00</div>
+            </div>
+          </div>
+          <div class="mt-3 flex items-baseline justify-between">
+            <span class="text-xs text-slate-500 font-semibold">待还金额</span>
+            <span id="prevCycleDue" class="text-2xl font-black text-rose-600">¥2,945.00</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden mt-2">
+            <div id="prevCycleBar" class="h-full bg-rose-500 transition-all duration-200" style="width:98%"></div>
+          </div>
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <input type="number" id="repayAmountInput" step="0.01" min="0" placeholder="留空则全额还清" class="flex-1 min-w-[140px] px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200" />
+            <button type="button" id="btnRepayPrev" class="px-4 py-2 text-sm font-bold rounded-xl bg-rose-600 text-white hover:bg-rose-700">
+              01-10 还款
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-2">
+            仅扣减旧账期待还与活钱池，<strong>不会重复扣减当月攒钱</strong>。
+          </p>
+        </div>
+
+        <!-- 当前新账期 -->
+        <div class="card p-4 sm:p-5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                当前新账期 · 实时刷卡
+              </span>
+              <h2 id="currCycleTitle" class="text-base font-extrabold mt-1.5">12.22-01.22（02-10 到期）</h2>
+            </div>
+            <div class="text-right">
+              <div class="text-[11px] text-slate-500">信用额度</div>
+              <div id="ccLimitText" class="text-sm font-bold text-slate-700">¥3,000.00</div>
+            </div>
+          </div>
+          <div class="mt-3 flex items-baseline justify-between">
+            <span class="text-xs text-slate-500 font-semibold">已用金额</span>
+            <span id="currCycleUsed" class="text-2xl font-black text-blue-600">¥0.00</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden mt-2">
+            <div id="currCycleBar" class="h-full bg-blue-600 transition-all duration-200" style="width:0%"></div>
+          </div>
+          <div class="mt-3 flex items-center justify-between gap-2">
+            <span id="currCycleAvail" class="text-xs font-semibold text-slate-600">可用额度：¥3,000.00</span>
+            <button type="button" id="btnRollover" class="px-3.5 py-2 text-xs sm:text-sm font-bold rounded-xl bg-slate-900 text-white hover:bg-slate-800">
+              01-22 账期滚动
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-2">
+            刷卡计入新账期并<strong>立即扣减当月攒钱</strong>；出账日滚动后并入下期待还。
+          </p>
+        </div>
+      </div>
+
+      <!-- 快捷记账 -->
+      <div class="card p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-base font-extrabold">快捷记账</h2>
+          <span id="modeBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">
+            刷卡消费：+新账期已用 / -当月攒钱
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3" id="modeGroup">
+          <button type="button" data-mode="card_spend" class="mode-btn py-2.5 px-2 text-xs sm:text-sm font-bold rounded-xl bg-teal-700 text-white">
+            刷卡消费
+          </button>
+          <button type="button" data-mode="cash_spend" class="mode-btn py-2.5 px-2 text-xs sm:text-sm font-bold rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200">
+            活钱消费
+          </button>
+          <button type="button" data-mode="card_repay" class="mode-btn py-2.5 px-2 text-xs sm:text-sm font-bold rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200">
+            01-10 还款
+          </button>
+          <button type="button" data-mode="transfer_pool" class="mode-btn py-2.5 px-2 text-xs sm:text-sm font-bold rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200">
+            划转隔离池
+          </button>
+        </div>
+
+        <form id="txForm" class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+          <div class="sm:col-span-3">
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="txAmount">金额（元）</label>
+            <input type="number" id="txAmount" step="0.01" min="0.01" inputmode="decimal" placeholder="如 120" class="w-full px-3 py-2.5 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div id="poolField" class="sm:col-span-3 hidden">
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="txPool">隔离池目标</label>
+            <select id="txPool" class="w-full px-3 py-2.5 text-sm font-semibold rounded-xl border border-slate-200 bg-white">
+              <option value="fixedDeposit">固定存款</option>
+              <option value="baliReserve">巴厘岛备用金</option>
+            </select>
+          </div>
+          <div id="dateField" class="sm:col-span-3">
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="txDate">日期</label>
+            <input type="date" id="txDate" class="w-full px-3 py-2.5 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div id="noteField" class="sm:col-span-4">
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="txNote">备注</label>
+            <input type="text" id="txNote" placeholder="如：午饭 / 胶卷 / 账单还款" class="w-full px-3 py-2.5 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div class="sm:col-span-2 flex items-end">
+            <button type="submit" class="w-full py-2.5 px-4 text-sm font-bold rounded-xl bg-teal-700 text-white hover:bg-teal-800">
+              确认记账
+            </button>
+          </div>
+        </form>
+
+        <!-- 主屏待入账快速入口 -->
+        <div class="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="text-slate-600">
+            在途待入账合计：<strong id="flowPendingTotal" class="text-amber-700">¥440.00</strong>
+            <span id="flowPendingCount" class="text-slate-400 ml-1">（1 笔）</span>
+          </div>
+          <button type="button" id="btnJumpPending" class="px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-bold hover:bg-amber-100">
+            去管理待入账 →
+          </button>
+        </div>
+      </div>
+
+      <!-- 当月流量参数微调 -->
+      <div class="card p-4 sm:p-5">
+        <h2 class="text-base font-extrabold mb-3">当月流量参数（即时重算）</h2>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgPay10">10日发薪</label>
+            <input type="number" id="cfgPay10" step="1" class="cfg-num w-full px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgPay25">25日补充</label>
+            <input type="number" id="cfgPay25" step="1" class="cfg-num w-full px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgPay31">31日补充</label>
+            <input type="number" id="cfgPay31" step="1" class="cfg-num w-full px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgGoal">强制储蓄目标</label>
+            <input type="number" id="cfgGoal" step="50" class="cfg-num w-full px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgRent">固定房租</label>
+            <input type="number" id="cfgRent" step="50" class="cfg-num w-full px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgHuabei">花呗分期</label>
+            <input type="number" id="cfgHuabei" step="0.01" class="cfg-num w-full px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgDouyin">抖音分期</label>
+            <input type="number" id="cfgDouyin" step="0.01" class="cfg-num w-full px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgCcLimit">信用卡额度</label>
+            <input type="number" id="cfgCcLimit" step="100" class="cfg-num w-full px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 标签页 2：决策助手 ==================== -->
+    <section id="tab-decision" class="space-y-4 hidden">
+      <div class="card p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-extrabold">消费与攒钱决策器</h2>
+            <p class="text-xs text-slate-500 mt-0.5">基于实时新账期额度、当月纯攒钱与 01-10 还款现金充足度自动评估</p>
+          </div>
+          <span id="decVerdictBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">建议执行</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="decAmount">拟花金额（元）</label>
+            <input type="number" id="decAmount" step="10" min="0" inputmode="decimal" value="500" class="w-full px-3 py-2.5 text-sm font-bold rounded-xl border border-slate-200" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="decMethod">支付方式</label>
+            <select id="decMethod" class="w-full px-3 py-2.5 text-sm font-bold rounded-xl border border-slate-200 bg-white">
+              <option value="card">信用卡（12.22-01.22 新账期）</option>
+              <option value="cash">活钱池（储蓄卡直接扣）</option>
+            </select>
+          </div>
+          <div class="flex items-end gap-2">
+            <button type="button" id="btnDecApply" class="flex-1 py-2.5 px-3 text-sm font-bold rounded-xl bg-teal-700 text-white hover:bg-teal-800">
+              按此方案记账
+            </button>
+          </div>
+        </div>
+
+        <!-- 决策结论框 -->
+        <div id="decVerdictBox" class="p-4 rounded-2xl border mb-4"></div>
+
+        <!-- 四维评估指标 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[11px] font-semibold text-slate-500">新账期额度检查</div>
+            <div id="decCcCheck" class="text-sm font-extrabold mt-1 text-slate-800">-</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[11px] font-semibold text-slate-500">花后本月纯攒钱</div>
+            <div id="decAfterSavings" class="text-sm font-extrabold mt-1 text-slate-800">-</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[11px] font-semibold text-slate-500">距强储目标变化</div>
+            <div id="decGoalDelta" class="text-sm font-extrabold mt-1 text-slate-800">-</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[11px] font-semibold text-slate-500">01-10 还款现金检查</div>
+            <div id="decRepayCheck" class="text-sm font-extrabold mt-1 text-slate-800">-</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1～6 月分期递减安全刷卡线 -->
+      <div class="card p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-extrabold">1～6 月分期递减安全刷卡线</h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              公式：参考收入 − 固定房租 − 当月分期 − 强制储蓄目标（不含活钱另支）
+            </p>
+          </div>
+          <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+            1-2月 ¥378.42 · 3-5月 ¥128.86 · 6月 ¥73
+          </span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500">
+                <th class="py-2.5 pr-3 font-bold">月份</th>
+                <th class="py-2.5 px-3 font-bold">分期合计</th>
+                <th class="py-2.5 px-3 font-bold">安全刷卡上限</th>
+                <th class="py-2.5 pl-3 font-bold">建议策略</th>
+              </tr>
+            </thead>
+            <tbody id="safeLineBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 标签页 3：存量与待入账 ==================== -->
+    <section id="tab-assets" class="space-y-4 hidden">
+      <!-- 【待入账模块】 -->
+      <div class="card p-4 sm:p-5" id="pendingSection">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-extrabold">待入账模块（在途资金管理）</h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              支持新增/编辑/删除与一键确认到账；到账计入活钱池，可选择是否计入当月净结余
+            </p>
+          </div>
+          <span id="pendingBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+            合计 ¥440.00
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-4 mb-3 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+          <label class="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+            <input type="checkbox" id="chkPendingAddsIncome" class="rounded border-slate-300" />
+            <span>一键到账时同时计入“当月收入（10日发薪栏）”</span>
+          </label>
+          <span class="text-slate-400">默认仅补活钱池，不混入当月消费扣减</span>
+        </div>
+
+        <!-- 新增/编辑表单 -->
+        <form id="pendingForm" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 mb-3">
+          <input type="hidden" id="pendingEditId" value="" />
+          <div class="sm:col-span-5">
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="pendingLabel">项目名称</label>
+            <input type="text" id="pendingLabel" placeholder="如：闲鱼回款 / 报销款" class="w-full px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="pendingAmount">金额（元）</label>
+            <input type="number" id="pendingAmount" step="0.01" min="0.01" inputmode="decimal" placeholder="440" class="w-full px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div class="sm:col-span-4 flex items-end gap-2">
+            <button type="submit" id="btnSavePending" class="flex-1 py-2 px-3 text-sm font-bold rounded-xl bg-teal-700 text-white hover:bg-teal-800">
+              新增待入账
+            </button>
+            <button type="button" id="btnCancelPendingEdit" class="hidden py-2 px-3 text-sm font-bold rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200">
+              取消
+            </button>
+          </div>
+        </form>
+
+        <div id="pendingList" class="space-y-2.5"></div>
+      </div>
+
+      <!-- 隔离存量快照 -->
+      <div class="card p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-base font-extrabold">隔离存量快照（不参与当月可花）</h2>
+          <span id="isolatedBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-purple-50 text-purple-700">
+            隔离合计 ¥9,500.00
+          </span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgFixed">固定存款（元）</label>
+            <input type="number" id="cfgFixed" step="50" class="cfg-num w-full px-3 py-2.5 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgBali">巴厘岛备用金（元）</label>
+            <input type="number" id="cfgBali" step="50" class="cfg-num w-full px-3 py-2.5 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgCash">活钱余额（元）</label>
+            <input type="number" id="cfgCash" step="10" class="cfg-num w-full px-3 py-2.5 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgPrevDue">上一账期待还（11.22-12.22）</label>
+            <input type="number" id="cfgPrevDue" step="1" class="cfg-num w-full px-3 py-2.5 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgCurrUsed">新账期已用（12.22-01.22）</label>
+            <input type="number" id="cfgCurrUsed" step="1" class="cfg-num w-full px-3 py-2.5 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 3 / 6 / 12 个月轨迹模拟 -->
+      <div class="card p-4 sm:p-5">
+        <h2 class="text-base font-extrabold mb-3">3 / 6 / 12 个月攒钱轨迹模拟（起点为固定存款，不含巴厘岛 ¥2,000）</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgProjMonthly">月均新增攒钱（元）</label>
+            <input type="number" id="cfgProjMonthly" step="50" class="cfg-num w-full px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1" for="cfgProjRate">年化收益率（%）</label>
+            <input type="number" id="cfgProjRate" step="0.1" class="cfg-num w-full px-3 py-2 text-sm font-semibold rounded-xl border border-slate-200" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center">
+            <div class="text-xs font-bold text-slate-500">3 个月后</div>
+            <div id="proj3m" class="text-2xl font-black text-purple-700 mt-1">¥0</div>
+          </div>
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center">
+            <div class="text-xs font-bold text-slate-500">6 个月后</div>
+            <div id="proj6m" class="text-2xl font-black text-purple-700 mt-1">¥0</div>
+          </div>
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center">
+            <div class="text-xs font-bold text-slate-500">12 个月后</div>
+            <div id="proj12m" class="text-2xl font-black text-purple-700 mt-1">¥0</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 标签页 4：流水与回滚 ==================== -->
+    <section id="tab-logs" class="space-y-4 hidden">
+      <div class="card p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-extrabold">操作流水（支持撤回/回滚）</h2>
+          <span id="logCount" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">0 条</span>
+        </div>
+        <div id="logList" class="space-y-2.5"></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast">已保存</div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'savings_miniapp_v4_state_v1';
+
+      function round2(n) {
+        return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+      }
+      function fmt(n) {
+        const v = Number(n) || 0;
+        return `${v < 0 ? '-' : ''}¥${Math.abs(v).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      }
+      function todayStr() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      function escapeHtml(s) {
+        return String(s || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function defaultState() {
+        return {
+          incomeSplit: { pay10: 8449, pay25: 0, pay31: 0 },
+          rent: 2600,
+          installments: { huabei: 322.56, douyin: 55.86 },
+          savingsGoal: 2500,
+          monthCcSpend: 0,
+          monthCashSpend: 0,
+
+          fixedDeposit: 7500,
+          baliReserve: 2000,
+          cashPool: 9677,
+
+          pendingItems: [
+            { id: 'p_xianyu_default', label: '闲鱼回款', amount: 440 }
+          ],
+          pendingAddsToIncome: false,
+
+          cc: {
+            limit: 3000,
+            prevCycle: { label: '11.22-12.22', dueDate: '01-10', due: 2945, paid: 0 },
+            currCycle: { label: '12.22-01.22', dueDate: '02-10', used: 0 }
+          },
+
+          projMonthly: 2500,
+          projRate: 2.0,
+          logs: []
+        };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return defaultState();
+          const def = defaultState();
+          const p = JSON.parse(raw);
+          return {
+            ...def,
+            ...p,
+            incomeSplit: { ...def.incomeSplit, ...(p.incomeSplit || {}) },
+            installments: { ...def.installments, ...(p.installments || {}) },
+            pendingItems: Array.isArray(p.pendingItems) ? p.pendingItems : def.pendingItems,
+            cc: {
+              ...def.cc,
+              ...(p.cc || {}),
+              prevCycle: { ...def.cc.prevCycle, ...((p.cc && p.cc.prevCycle) || {}) },
+              currCycle: { ...def.cc.currCycle, ...((p.cc && p.cc.currCycle) || {}) }
+            },
+            logs: Array.isArray(p.logs) ? p.logs : []
+          };
+        } catch {
+          return defaultState();
+        }
+      }
+
+      let state = loadState();
+      let currentMode = 'card_spend';
+      let toastTimer = null;
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 1900);
+      }
+
+      function persist() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+      }
+
+      function calcMonthlySavings() {
+        const income = round2(state.incomeSplit.pay10 + state.incomeSplit.pay25 + state.incomeSplit.pay31);
+        const inst = round2(state.installments.huabei + state.installments.douyin);
+        const spend = round2(state.monthCcSpend + state.monthCashSpend);
+        return {
+          income,
+          inst,
+          spend,
+          savings: round2(income - state.rent - inst - spend)
+        };
+      }
+
+      function projectCompound(initial, monthly, annualRatePct, months) {
+        const r = (Number(annualRatePct) || 0) / 100 / 12;
+        if (r <= 0) return initial + monthly * months;
+        return initial * Math.pow(1 + r, months) + monthly * ((Math.pow(1 + r, months) - 1) / r);
+      }
+
+      function switchTab(target) {
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          const active = b.dataset.tab === target;
+          b.classList.toggle('bg-white', active);
+          b.classList.toggle('text-slate-900', active);
+          b.classList.toggle('shadow-sm', active);
+          b.classList.toggle('text-slate-600', !active);
+        });
+        ['flow', 'decision', 'assets', 'logs'].forEach(t => {
+          document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== target);
+        });
+      }
+
+      function syncInputs() {
+        const pairs = [
+          ['cfgPay10', state.incomeSplit.pay10],
+          ['cfgPay25', state.incomeSplit.pay25],
+          ['cfgPay31', state.incomeSplit.pay31],
+          ['cfgGoal', state.savingsGoal],
+          ['cfgRent', state.rent],
+          ['cfgHuabei', state.installments.huabei],
+          ['cfgDouyin', state.installments.douyin],
+          ['cfgCcLimit', state.cc.limit],
+          ['cfgFixed', state.fixedDeposit],
+          ['cfgBali', state.baliReserve],
+          ['cfgCash', state.cashPool],
+          ['cfgPrevDue', state.cc.prevCycle.due],
+          ['cfgCurrUsed', state.cc.currCycle.used],
+          ['cfgProjMonthly', state.projMonthly],
+          ['cfgProjRate', state.projRate]
+        ];
+        pairs.forEach(([id, val]) => {
+          const el = document.getElementById(id);
+          if (el && document.activeElement !== el) el.value = val;
+        });
+        document.getElementById('chkPendingAddsIncome').checked = Boolean(state.pendingAddsToIncome);
+      }
+
+      function render() {
+        const { income, inst, spend, savings } = calcMonthlySavings();
+        const gap = round2(savings - state.savingsGoal);
+
+        // 对账条
+        const isolated = round2(state.fixedDeposit + state.baliReserve);
+        const needed = round2(isolated + state.cc.prevCycle.due);
+        const diff = round2(state.cashPool - needed);
+        const banner = document.getElementById('reconcileBanner');
+        if (diff < 0) {
+          banner.className = 'mb-4 px-4 py-3 rounded-2xl border bg-amber-50 border-amber-200 text-amber-900 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2';
+          banner.innerHTML = `
+            <div><strong>对账提醒：</strong>活钱余额 <strong>${fmt(state.cashPool)}</strong> 低于「隔离合计 ${fmt(isolated)} + 上期待还 ${fmt(state.cc.prevCycle.due)} = ${fmt(needed)}」。</div>
+            <span class="font-bold">差额 ${fmt(Math.abs(diff))}</span>
+          `;
+        } else {
+          banner.className = 'mb-4 px-4 py-3 rounded-2xl border bg-emerald-50 border-emerald-200 text-emerald-900 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2';
+          banner.innerHTML = `
+            <div><strong>对账正常：</strong>活钱余额 <strong>${fmt(state.cashPool)}</strong> 已覆盖隔离合计 ${fmt(isolated)} 与上期待还 ${fmt(state.cc.prevCycle.due)}。</div>
+            <span class="font-bold">缓冲 +${fmt(diff)}</span>
+          `;
+        }
+
+        // 顶部纯流量主卡
+        const hero = document.getElementById('flowHero');
+        const valEl = document.getElementById('heroSavings');
+        const gapEl = document.getElementById('heroGap');
+        hero.classList.remove('border-emerald-200', 'from-emerald-50/70', 'border-amber-200', 'from-amber-50/70', 'border-rose-200', 'from-rose-50/70');
+        valEl.classList.remove('text-emerald-600', 'text-amber-600', 'text-rose-600');
+        if (savings < 0) {
+          hero.classList.add('border-rose-200', 'from-rose-50/70');
+          valEl.classList.add('text-rose-600');
+        } else if (gap < 0) {
+          hero.classList.add('border-amber-200', 'from-amber-50/70');
+          valEl.classList.add('text-amber-600');
+        } else {
+          hero.classList.add('border-emerald-200', 'from-emerald-50/70');
+          valEl.classList.add('text-emerald-600');
+        }
+        valEl.textContent = fmt(savings);
+        gapEl.textContent = gap >= 0
+          ? `距 ${fmt(state.savingsGoal)} 强制储蓄：超额 +${fmt(gap)}`
+          : `距 ${fmt(state.savingsGoal)} 强制储蓄：还差 -${fmt(Math.abs(gap))}`;
+
+        document.getElementById('kpiIncome').textContent = fmt(income);
+        document.getElementById('kpiRent').textContent = fmt(state.rent);
+        document.getElementById('kpiInstallment').textContent = fmt(inst);
+        document.getElementById('kpiSpend').textContent = fmt(spend);
+        document.getElementById('heroFormula').textContent =
+          `公式：收入 ${fmt(income)} − 房租 ${fmt(state.rent)} − 分期 ${fmt(inst)} − 本月刷卡 ${fmt(state.monthCcSpend)} − 本月活钱消费 ${fmt(state.monthCashSpend)}`;
+
+        // 双账期
+        const prev = state.cc.prevCycle;
+        const curr = state.cc.currCycle;
+        const limit = Math.max(1, Number(state.cc.limit) || 3000);
+        document.getElementById('prevCycleTitle').textContent = `${prev.label}（${prev.dueDate} 到期）`;
+        document.getElementById('prevCyclePaid').textContent = fmt(prev.paid);
+        document.getElementById('prevCycleDue').textContent = fmt(prev.due);
+        document.getElementById('prevCycleBar').style.width = `${Math.min(100, (prev.due / limit) * 100)}%`;
+
+        document.getElementById('currCycleTitle').textContent = `${curr.label}（${curr.dueDate} 到期）`;
+        document.getElementById('ccLimitText').textContent = fmt(state.cc.limit);
+        document.getElementById('currCycleUsed').textContent = fmt(curr.used);
+        document.getElementById('currCycleBar').style.width = `${Math.min(100, (curr.used / limit) * 100)}%`;
+        const avail = round2(state.cc.limit - curr.used);
+        document.getElementById('currCycleAvail').textContent = avail >= 0
+          ? `可用额度：${fmt(avail)}`
+          : `已超额：${fmt(Math.abs(avail))}`;
+
+        // 主屏待入账摘要
+        const pendingSum = state.pendingItems.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+        document.getElementById('flowPendingTotal').textContent = fmt(pendingSum);
+        document.getElementById('flowPendingCount').textContent = `（${state.pendingItems.length} 笔）`;
+        document.getElementById('isolatedBadge').textContent = `隔离合计 ${fmt(isolated)}`;
+
+        // 3/6/12 个月轨迹
+        document.getElementById('proj3m').textContent = fmt(projectCompound(state.fixedDeposit, state.projMonthly, state.projRate, 3));
+        document.getElementById('proj6m').textContent = fmt(projectCompound(state.fixedDeposit, state.projMonthly, state.projRate, 6));
+        document.getElementById('proj12m').textContent = fmt(projectCompound(state.fixedDeposit, state.projMonthly, state.projRate, 12));
+
+        renderPending();
+        renderDecision();
+        renderSafeLines();
+        renderLogs();
+      }
+
+      function renderPending() {
+        const list = document.getElementById('pendingList');
+        const sum = state.pendingItems.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+        document.getElementById('pendingBadge').textContent = `合计 ${fmt(sum)}`;
+        if (!state.pendingItems.length) {
+          list.innerHTML = `<div class="text-sm text-slate-400 text-center py-5">暂无在途待入账条目</div>`;
+          return;
+        }
+        list.innerHTML = state.pendingItems.map(item => `
+          <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <div>
+              <div class="text-sm font-bold text-slate-800">${escapeHtml(item.label)}</div>
+              <div class="text-xs font-semibold text-amber-700">${fmt(item.amount)}</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-confirm="${item.id}" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">
+                一键确认到账
+              </button>
+              <button type="button" data-edit="${item.id}" class="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-white text-slate-700 border border-slate-200 hover:bg-slate-100">
+                编辑
+              </button>
+              <button type="button" data-delp="${item.id}" class="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">
+                删除
+              </button>
+            </div>
+          </div>
+        `).join('');
+
+        list.querySelectorAll('[data-confirm]').forEach(btn => {
+          btn.addEventListener('click', () => confirmPending(btn.dataset.confirm));
+        });
+        list.querySelectorAll('[data-edit]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const item = state.pendingItems.find(x => x.id === btn.dataset.edit);
+            if (!item) return;
+            document.getElementById('pendingEditId').value = item.id;
+            document.getElementById('pendingLabel').value = item.label;
+            document.getElementById('pendingAmount').value = item.amount;
+            document.getElementById('btnSavePending').textContent = '保存修改';
+            document.getElementById('btnCancelPendingEdit').classList.remove('hidden');
+          });
+        });
+        list.querySelectorAll('[data-delp]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = state.pendingItems.findIndex(x => x.id === btn.dataset.delp);
+            if (idx === -1) return;
+            const removed = state.pendingItems[idx];
+            state.pendingItems.splice(idx, 1);
+            state.logs.unshift({
+              id: 'l_' + Date.now().toString(36),
+              type: 'pending_delete',
+              label: '删除待入账',
+              amount: removed.amount,
+              date: todayStr(),
+              note: removed.label,
+              item: removed
+            });
+            persist(); render(); showToast('已删除待入账（可在流水撤回）');
+          });
+        });
+      }
+
+      function confirmPending(id) {
+        const idx = state.pendingItems.findIndex(x => x.id === id);
+        if (idx === -1) return;
+        const item = state.pendingItems[idx];
+        const amt = round2(item.amount);
+        const addToIncome = Boolean(state.pendingAddsToIncome);
+
+        state.pendingItems.splice(idx, 1);
+        state.cashPool = round2(state.cashPool + amt);
+        if (addToIncome) {
+          state.incomeSplit.pay10 = round2(state.incomeSplit.pay10 + amt);
+        }
+        state.logs.unshift({
+          id: 'l_' + Date.now().toString(36),
+          type: 'pending_confirm',
+          label: '待入账确认',
+          amount: amt,
+          date: todayStr(),
+          note: `${item.label} → 活钱池${addToIncome ? '（已计入当月收入）' : '（仅补活钱）'}`,
+          item,
+          addedToIncome: addToIncome
+        });
+        persist(); syncInputs(); render();
+        showToast(`已确认到账 ${fmt(amt)}`);
+      }
+
+      function renderDecision() {
+        const amt = Math.max(0, round2(parseFloat(document.getElementById('decAmount').value) || 0));
+        const method = document.getElementById('decMethod').value;
+        const { savings } = calcMonthlySavings();
+
+        const avail = round2(state.cc.limit - state.cc.currCycle.used);
+        const overLimit = method === 'card' && amt > avail;
+        const afterSavings = round2(savings - amt);
+        const afterGap = round2(afterSavings - state.savingsGoal);
+        const repayNeed = round2(state.cc.prevCycle.due);
+        const cashAfterMethod = method === 'cash' ? round2(state.cashPool - amt) : state.cashPool;
+        const repayShortfall = round2(repayNeed - cashAfterMethod);
+
+        const badge = document.getElementById('decVerdictBadge');
+        const box = document.getElementById('decVerdictBox');
+
+        let verdict = '建议执行';
+        let detail = '';
+        let boxClass = 'p-4 rounded-2xl border bg-emerald-50 border-emerald-200 text-emerald-950';
+        let badgeClass = 'text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800';
+
+        if (amt === 0) {
+          verdict = '输入金额评估';
+          detail = '输入拟花金额与支付方式，即可查看对新账期额度、当月纯攒钱与 01-10 还款的影响。';
+          boxClass = 'p-4 rounded-2xl border bg-slate-50 border-slate-200 text-slate-800';
+          badgeClass = 'text-xs font-bold px-3 py-1 rounded-full bg-slate-200 text-slate-700';
+        } else if (overLimit) {
+          verdict = '不建议刷卡（超额度）';
+          detail = `本次 ${fmt(amt)} 超出新账期可用额度 ${fmt(Math.abs(amt - avail))}。建议改走活钱、拆单或延后至下账期。`;
+          boxClass = 'p-4 rounded-2xl border bg-rose-50 border-rose-200 text-rose-950';
+          badgeClass = 'text-xs font-bold px-3 py-1 rounded-full bg-rose-100 text-rose-800';
+        } else if (method === 'cash' && repayShortfall > 0) {
+          verdict = '建议改走信用卡或延后';
+          detail = `若直接扣活钱 ${fmt(amt)}，01-10 偿还上一账期 ${fmt(repayNeed)} 将出现现金缺口 ${fmt(repayShortfall)}；若在额度内刷卡，可先保住还款现金。`;
+          boxClass = 'p-4 rounded-2xl border bg-amber-50 border-amber-200 text-amber-950';
+          badgeClass = 'text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-800';
+        } else if (afterGap < 0) {
+          verdict = '谨慎执行（挤占强储）';
+          detail = `花完后当月纯攒钱为 ${fmt(afterSavings)}，距 ${fmt(state.savingsGoal)} 强储目标还差 ${fmt(Math.abs(afterGap))}。建议控制在 ${fmt(Math.max(0, savings - state.savingsGoal))} 以内或延后。`;
+          boxClass = 'p-4 rounded-2xl border bg-amber-50 border-amber-200 text-amber-950';
+          badgeClass = 'text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-800';
+        } else {
+          verdict = method === 'card' ? '建议刷卡执行' : '建议活钱执行';
+          detail = `额度与强储均安全，花完后仍超额 ${fmt(afterGap)}；${method === 'card' ? '刷卡当天即扣减当月攒钱，02-10 还款不重扣。' : '活钱余额足以覆盖 01-10 还款。'}`;
+        }
+
+        badge.textContent = verdict;
+        badge.className = badgeClass;
+        box.className = boxClass;
+        box.innerHTML = `<div class="text-sm font-extrabold">${verdict}</div><div class="text-xs mt-1 leading-relaxed">${detail}</div>`;
+
+        document.getElementById('decCcCheck').textContent = method === 'card'
+          ? (overLimit ? `超额 ${fmt(amt - avail)}` : `通过（剩 ${fmt(avail - amt)}）`)
+          : '不占新账期额度';
+        document.getElementById('decAfterSavings').textContent = fmt(afterSavings);
+        document.getElementById('decGoalDelta').textContent = afterGap >= 0 ? `超额 +${fmt(afterGap)}` : `缺口 -${fmt(Math.abs(afterGap))}`;
+        document.getElementById('decRepayCheck').textContent = repayShortfall > 0
+          ? `缺口 ${fmt(repayShortfall)}`
+          : `充足（余 ${fmt(Math.abs(repayShortfall))}）`;
+      }
+
+      function renderSafeLines() {
+        const income = round2(state.incomeSplit.pay10 + state.incomeSplit.pay25 + state.incomeSplit.pay31);
+        const rows = [
+          { month: '2027-01', inst: 378.42, tip: '分期较高，优先控卡' },
+          { month: '2027-02', inst: 378.42, tip: '春节/账期交界，留足缓冲' },
+          { month: '2027-03', inst: 128.86, tip: '分期下降，释放约 ¥250 空间' },
+          { month: '2027-04', inst: 128.86, tip: '维持强储节奏' },
+          { month: '2027-05', inst: 128.86, tip: '维持强储节奏' },
+          { month: '2027-06', inst: 73.00, tip: '分期最低，可适度补定存' }
+        ];
+        const body = document.getElementById('safeLineBody');
+        body.innerHTML = rows.map(r => {
+          const safeCap = round2(income - state.rent - r.inst - state.savingsGoal);
+          return `
+            <tr>
+              <td class="py-2.5 pr-3 font-bold">${r.month}</td>
+              <td class="py-2.5 px-3 text-slate-600">${fmt(r.inst)}</td>
+              <td class="py-2.5 px-3 font-extrabold ${safeCap >= 0 ? 'text-teal-700' : 'text-rose-600'}">${fmt(safeCap)}</td>
+              <td class="py-2.5 pl-3 text-slate-500">${r.tip}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      function renderLogs() {
+        const list = document.getElementById('logList');
+        document.getElementById('logCount').textContent = `${state.logs.length} 条`;
+        if (!state.logs.length) {
+          list.innerHTML = `<div class="text-sm text-slate-400 text-center py-6">暂无操作流水</div>`;
+          return;
+        }
+        list.innerHTML = state.logs.map(log => `
+          <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <div>
+              <div class="text-sm font-bold text-slate-800">${escapeHtml(log.label)} · ${fmt(log.amount)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(log.date)} · ${escapeHtml(log.note || '')}</div>
+            </div>
+            <button type="button" data-undo="${log.id}" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">
+              撤回
+            </button>
+          </div>
+        `).join('');
+
+        list.querySelectorAll('[data-undo]').forEach(btn => {
+          btn.addEventListener('click', () => rollbackLog(btn.dataset.undo));
+        });
+      }
+
+      function rollbackLog(id) {
+        const idx = state.logs.findIndex(x => x.id === id);
+        if (idx === -1) return;
+        const log = state.logs[idx];
+        const amt = Number(log.amount) || 0;
+
+        if (log.type === 'card_spend') {
+          state.cc.currCycle.used = Math.max(0, round2(state.cc.currCycle.used - amt));
+          state.monthCcSpend = Math.max(0, round2(state.monthCcSpend - amt));
+        } else if (log.type === 'cash_spend') {
+          state.cashPool = round2(state.cashPool + amt);
+          state.monthCashSpend = Math.max(0, round2(state.monthCashSpend - amt));
+        } else if (log.type === 'card_repay') {
+          state.cashPool = round2(state.cashPool + amt);
+          state.cc.prevCycle.due = round2(state.cc.prevCycle.due + amt);
+          state.cc.prevCycle.paid = Math.max(0, round2(state.cc.prevCycle.paid - amt));
+        } else if (log.type === 'transfer_pool') {
+          state.cashPool = round2(state.cashPool + amt);
+          if (log.pool === 'baliReserve') state.baliReserve = Math.max(0, round2(state.baliReserve - amt));
+          else state.fixedDeposit = Math.max(0, round2(state.fixedDeposit - amt));
+        } else if (log.type === 'pending_confirm' && log.item) {
+          state.cashPool = round2(state.cashPool - amt);
+          if (log.addedToIncome) state.incomeSplit.pay10 = Math.max(0, round2(state.incomeSplit.pay10 - amt));
+          state.pendingItems.unshift(log.item);
+        } else if (log.type === 'pending_delete' && log.item) {
+          state.pendingItems.unshift(log.item);
+        } else if (log.type === 'rollover' && log.snapshot) {
+          state.cc = JSON.parse(JSON.stringify(log.snapshot));
+        }
+
+        state.logs.splice(idx, 1);
+        persist(); syncInputs(); render();
+        showToast('已撤回该笔操作');
+      }
+
+      function repayPrevCycle(customAmount) {
+        const due = Number(state.cc.prevCycle.due) || 0;
+        if (due <= 0) { showToast('上一账期已无待还'); return; }
+        const pay = customAmount && customAmount > 0 ? Math.min(due, round2(customAmount)) : due;
+        const oldLabel = state.cc.prevCycle.label;
+        state.cashPool = round2(state.cashPool - pay);
+        state.cc.prevCycle.due = round2(due - pay);
+        state.cc.prevCycle.paid = round2(state.cc.prevCycle.paid + pay);
+        state.logs.unshift({
+          id: 'l_' + Date.now().toString(36),
+          type: 'card_repay',
+          label: '01-10 还款',
+          amount: pay,
+          date: todayStr(),
+          note: `结清 ${oldLabel}（不扣当月攒钱）`
+        });
+        document.getElementById('repayAmountInput').value = '';
+        persist(); syncInputs(); render();
+        showToast(`已还款 ${fmt(pay)}`);
+      }
+
+      function rolloverCycle() {
+        const snapshot = JSON.parse(JSON.stringify(state.cc));
+        const nextDue = round2(state.cc.prevCycle.due + state.cc.currCycle.used);
+        const oldCurrLabel = state.cc.currCycle.label;
+        state.cc.prevCycle = { label: oldCurrLabel, dueDate: '02-10', due: nextDue, paid: 0 };
+        state.cc.currCycle = { label: '01.22-02.22', dueDate: '03-10', used: 0 };
+        state.logs.unshift({
+          id: 'l_' + Date.now().toString(36),
+          type: 'rollover',
+          label: '01-22 账期滚动',
+          amount: nextDue,
+          date: todayStr(),
+          note: `${oldCurrLabel} 滚入待还，开启 01.22-02.22`,
+          snapshot
+        });
+        persist(); syncInputs(); render();
+        showToast('已完成账期滚动');
+      }
+
+      // 绑定事件
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+      document.getElementById('btnJumpPending').addEventListener('click', () => {
+        switchTab('assets');
+        document.getElementById('pendingSection').scrollIntoView({ behavior: 'smooth' });
+      });
+
+      const MODE_TIPS = {
+        card_spend: '刷卡消费：+新账期已用 / -当月攒钱',
+        cash_spend: '活钱消费：-活钱余额 / -当月攒钱',
+        card_repay: '01-10 还款：-旧账期待还 / -活钱余额 / 不扣当月攒钱',
+        transfer_pool: '划转隔离池：-活钱余额 / +固定存款或巴厘岛备用金'
+      };
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          currentMode = btn.dataset.mode;
+          document.querySelectorAll('.mode-btn').forEach(b => {
+            const active = b === btn;
+            b.className = active
+              ? 'mode-btn py-2.5 px-2 text-xs sm:text-sm font-bold rounded-xl bg-teal-700 text-white'
+              : 'mode-btn py-2.5 px-2 text-xs sm:text-sm font-bold rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200';
+          });
+          document.getElementById('modeBadge').textContent = MODE_TIPS[currentMode];
+          document.getElementById('poolField').classList.toggle('hidden', currentMode !== 'transfer_pool');
+        });
+      });
+
+      document.getElementById('txForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const amt = round2(parseFloat(document.getElementById('txAmount').value));
+        if (!amt || amt <= 0) { showToast('请输入有效金额'); return; }
+        const date = document.getElementById('txDate').value || todayStr();
+        const note = document.getElementById('txNote').value.trim();
+        const pool = document.getElementById('txPool').value;
+
+        if (currentMode === 'card_spend') {
+          state.cc.currCycle.used = round2(state.cc.currCycle.used + amt);
+          state.monthCcSpend = round2(state.monthCcSpend + amt);
+          state.logs.unshift({ id: 'l_' + Date.now().toString(36), type: 'card_spend', label: '刷卡消费', amount: amt, date, note: note || state.cc.currCycle.label });
+        } else if (currentMode === 'cash_spend') {
+          state.cashPool = round2(state.cashPool - amt);
+          state.monthCashSpend = round2(state.monthCashSpend + amt);
+          state.logs.unshift({ id: 'l_' + Date.now().toString(36), type: 'cash_spend', label: '活钱消费', amount: amt, date, note: note || '不支持刷卡支出' });
+        } else if (currentMode === 'card_repay') {
+          const pay = Math.min(state.cc.prevCycle.due, amt);
+          state.cashPool = round2(state.cashPool - pay);
+          state.cc.prevCycle.due = round2(state.cc.prevCycle.due - pay);
+          state.cc.prevCycle.paid = round2(state.cc.prevCycle.paid + pay);
+          state.logs.unshift({ id: 'l_' + Date.now().toString(36), type: 'card_repay', label: '01-10 还款', amount: pay, date, note: note || '结清旧账期' });
+        } else if (currentMode === 'transfer_pool') {
+          state.cashPool = round2(state.cashPool - amt);
+          if (pool === 'baliReserve') state.baliReserve = round2(state.baliReserve + amt);
+          else state.fixedDeposit = round2(state.fixedDeposit + amt);
+          state.logs.unshift({ id: 'l_' + Date.now().toString(36), type: 'transfer_pool', pool, label: pool === 'baliReserve' ? '划转→巴厘岛备用金' : '划转→固定存款', amount: amt, date, note: note || '存量隔离' });
+        }
+
+        document.getElementById('txAmount').value = '';
+        document.getElementById('txNote').value = '';
+        persist(); syncInputs(); render();
+        showToast('记账成功');
+      });
+
+      document.getElementById('btnRepayPrev').addEventListener('click', () => {
+        const val = parseFloat(document.getElementById('repayAmountInput').value);
+        repayPrevCycle(Number.isFinite(val) && val > 0 ? val : null);
+      });
+      document.getElementById('btnRollover').addEventListener('click', rolloverCycle);
+
+      // 待入账表单（新增/编辑）
+      document.getElementById('pendingForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const label = document.getElementById('pendingLabel').value.trim();
+        const amt = round2(parseFloat(document.getElementById('pendingAmount').value));
+        const editId = document.getElementById('pendingEditId').value;
+        if (!label || !amt || amt <= 0) { showToast('请填写名称和有效金额'); return; }
+
+        if (editId) {
+          const target = state.pendingItems.find(x => x.id === editId);
+          if (target) { target.label = label; target.amount = amt; }
+          showToast('已更新待入账');
+        } else {
+          state.pendingItems.push({ id: 'p_' + Date.now().toString(36), label, amount: amt });
+          showToast('已新增待入账');
+        }
+        document.getElementById('pendingEditId').value = '';
+        document.getElementById('pendingLabel').value = '';
+        document.getElementById('pendingAmount').value = '';
+        document.getElementById('btnSavePending').textContent = '新增待入账';
+        document.getElementById('btnCancelPendingEdit').classList.add('hidden');
+        persist(); render();
+      });
+      document.getElementById('btnCancelPendingEdit').addEventListener('click', () => {
+        document.getElementById('pendingEditId').value = '';
+        document.getElementById('pendingLabel').value = '';
+        document.getElementById('pendingAmount').value = '';
+        document.getElementById('btnSavePending').textContent = '新增待入账';
+        document.getElementById('btnCancelPendingEdit').classList.add('hidden');
+      });
+      document.getElementById('chkPendingAddsIncome').addEventListener('change', (e) => {
+        state.pendingAddsToIncome = e.target.checked;
+        persist();
+      });
+
+      // 决策器交互
+      document.getElementById('decAmount').addEventListener('input', renderDecision);
+      document.getElementById('decMethod').addEventListener('change', renderDecision);
+      document.getElementById('btnDecApply').addEventListener('click', () => {
+        const amt = round2(parseFloat(document.getElementById('decAmount').value));
+        const method = document.getElementById('decMethod').value;
+        if (!amt || amt <= 0) { showToast('请先输入拟花金额'); return; }
+        if (method === 'card') {
+          state.cc.currCycle.used = round2(state.cc.currCycle.used + amt);
+          state.monthCcSpend = round2(state.monthCcSpend + amt);
+          state.logs.unshift({ id: 'l_' + Date.now().toString(36), type: 'card_spend', label: '刷卡消费', amount: amt, date: todayStr(), note: '决策助手执行' });
+        } else {
+          state.cashPool = round2(state.cashPool - amt);
+          state.monthCashSpend = round2(state.monthCashSpend + amt);
+          state.logs.unshift({ id: 'l_' + Date.now().toString(36), type: 'cash_spend', label: '活钱消费', amount: amt, date: todayStr(), note: '决策助手执行' });
+        }
+        persist(); syncInputs(); render();
+        switchTab('flow');
+        showToast('已按决策方案记账');
+      });
+
+      // 参数绑定
+      const CFG_MAP = {
+        cfgPay10: v => { state.incomeSplit.pay10 = v; },
+        cfgPay25: v => { state.incomeSplit.pay25 = v; },
+        cfgPay31: v => { state.incomeSplit.pay31 = v; },
+        cfgGoal: v => { state.savingsGoal = v; },
+        cfgRent: v => { state.rent = v; },
+        cfgHuabei: v => { state.installments.huabei = v; },
+        cfgDouyin: v => { state.installments.douyin = v; },
+        cfgCcLimit: v => { state.cc.limit = Math.max(100, v); },
+        cfgFixed: v => { state.fixedDeposit = v; },
+        cfgBali: v => { state.baliReserve = v; },
+        cfgCash: v => { state.cashPool = v; },
+        cfgPrevDue: v => { state.cc.prevCycle.due = Math.max(0, v); },
+        cfgCurrUsed: v => { state.cc.currCycle.used = Math.max(0, v); },
+        cfgProjMonthly: v => { state.projMonthly = v; },
+        cfgProjRate: v => { state.projRate = v; }
+      };
+      Object.entries(CFG_MAP).forEach(([id, setter]) => {
+        const el = document.getElementById(id);
+        const handler = () => {
+          const v = parseFloat(el.value);
+          setter(Number.isFinite(v) ? v : 0);
+          persist(); render();
+        };
+        el.addEventListener('input', handler);
+        el.addEventListener('change', handler);
+      });
+
+      // 导出 / 导入 / 重置
+      document.getElementById('btnExport').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `savings-miniapp-v4-${todayStr()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('已导出 JSON 备份');
+      });
+      document.getElementById('btnImport').addEventListener('click', () => document.getElementById('fileInput').click());
+      document.getElementById('fileInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            const def = defaultState();
+            state = {
+              ...def,
+              ...parsed,
+              incomeSplit: { ...def.incomeSplit, ...(parsed.incomeSplit || {}) },
+              installments: { ...def.installments, ...(parsed.installments || {}) },
+              pendingItems: Array.isArray(parsed.pendingItems) ? parsed.pendingItems : def.pendingItems,
+              cc: {
+                ...def.cc,
+                ...(parsed.cc || {}),
+                prevCycle: { ...def.cc.prevCycle, ...((parsed.cc && parsed.cc.prevCycle) || {}) },
+                currCycle: { ...def.cc.currCycle, ...((parsed.cc && parsed.cc.currCycle) || {}) }
+              },
+              logs: Array.isArray(parsed.logs) ? parsed.logs : []
+            };
+            persist(); syncInputs(); render();
+            showToast('已恢复 JSON 备份');
+          } catch {
+            showToast('JSON 格式无效');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+      document.getElementById('btnReset').addEventListener('click', () => {
+        state = defaultState();
+        persist(); syncInputs(); render();
+        showToast('已重置为默认口径');
+      });
+
+      document.getElementById('txDate').value = todayStr();
+      syncInputs();
+      render();
+    })();
+  </script>
+</body>
+</html>
